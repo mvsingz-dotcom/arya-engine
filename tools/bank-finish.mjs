@@ -18,15 +18,17 @@ const all = JSON.parse(readFileSync(arg('--split'), 'utf8')), forms = Object.fro
 const queues = Object.keys(forms).filter((s) => !only || s === only).map((s) => all.filter((v) => v.baby === s).sort((a, b) => b.quality - a.quality || (a.number < b.number ? -1 : 1)));
 const list = []; for (let i = 0; queues.some((q) => q[i]); i++) for (const q of queues) if (q[i]) list.push(q[i]);
 
-let voice = null, made = 0, failed = 0, bad = 0;
-for (const v of list) {
+let voice = null, made = 0, begun = 0, failed = 0, bad = 0;
+// Two at a time: while one is being drawn, the next one is being spoken.
+const lane = async () => { for (let v; (v = list.shift());) {
   const form = forms[v.baby], dir = join(to, v.baby), mp4 = join(dir, `${v.code}.mp4`), card = join(dir, `${v.code}.json`);
-  if (existsSync(card) || made >= max) continue;
+  if (existsSync(card) || begun >= max) continue;
+  begun++;
   mkdirSync(dir, { recursive: true });
   try {
     const started = Date.now();
-    if (form.video.layout !== 'full') voice ??= await narrator();
-    await finish({ file: join(from, v.path), out: mp4, layout: form.video.layout, voice: form.voice, voiceEngine: voice, story: sentences(v.story), number: v.number, name: v.name });
+    if (form.video.layout !== 'full') voice ??= narrator();
+    await finish({ file: join(from, v.path), out: mp4, layout: form.video.layout, voice: form.voice, voiceEngine: await voice, story: sentences(v.story), number: v.number, name: v.name });
     await thumbnail({ file: join(from, v.path), out: join(dir, `${v.code}.jpg`), look: form.video.layout, number: v.number, name: v.name, seconds: v.seconds });
     const checks = await check(mp4, { captions: true }), m = writeMeta(form, v);
     const row = { code: v.code, baby: v.baby, kind: 'short', title: m.title, script: v.story, topic: v.topic, quality: v.quality, seconds: checks.seconds, bytes: checks.bytes, sha256: await sha256(mp4),
@@ -35,7 +37,8 @@ for (const v of list) {
     writeFileSync(card, JSON.stringify(row)); made++; // the card is written last: no card, not finished
     console.log(`${new Date().toISOString()} ${v.baby} ${v.code} ${((Date.now() - started) / 1000).toFixed(0)} s (${made})`);
   } catch (e) { failed++; console.error(`FAILED ${v.code}: ${String(e.message).slice(-400)}`); if (/voice stopped/.test(e.message)) voice = null; if (failed > 10) break; }
-}
-voice?.stop();
+} };
+await Promise.all([lane(), lane()]);
+(await voice)?.stop();
 console.log(`finished ${made}, failed ${failed}, with problems ${bad}`);
 process.exit(failed ? 1 : 0);

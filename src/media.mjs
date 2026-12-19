@@ -10,6 +10,10 @@ import { LONG_MAX_SEC, LONG_MIN_SEC } from './rules.mjs';
 
 const run = promisify(execFile);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+// The normal encoder works everywhere. Faster ones are a setting, never a need: VIDEO_ENCODER=h264_qsv (Intel),
+// h264_nvenc (NVIDIA), h264_videotoolbox (Mac). Decoding picks a chip by itself and falls back to the processor.
+const QUALITY = { h264_qsv: ['-preset', 'medium', '-global_quality', '22'], h264_nvenc: ['-cq', '22'], h264_videotoolbox: ['-q:v', '65'] };
+export const encoder = (name = process.env.VIDEO_ENCODER) => (Object.hasOwn(QUALITY, name ?? '') ? ['-c:v', name, ...QUALITY[name]] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21']);
 const ff = (args, opts = {}) => run('ffmpeg', ['-hide_banner', '-nostats', '-y', ...args], { maxBuffer: 64e6, ...opts });
 
 // ------------------------------------------------------------------ looking at a file
@@ -23,7 +27,7 @@ export async function probe(file) {
 export async function check(file, { captions }) {
   const p = await probe(file);
   if (!p.hasVideo || !p.hasAudio) return { ...p, captions };
-  const log = (await ff(['-i', file, '-filter_complex', '[0:v]scale=180:-2,blackdetect=d=0.5:pix_th=0.03[v];[0:a]silencedetect=n=-45dB:d=1,ebur128=peak=true[a]', '-map', '[v]', '-map', '[a]', '-f', 'null', '-'])).stderr;
+  const log = (await ff(['-hwaccel', 'auto', '-i', file, '-filter_complex', '[0:v]scale=180:-2,blackdetect=d=0.5:pix_th=0.03[v];[0:a]silencedetect=n=-45dB:d=1,ebur128=peak=true[a]', '-map', '[v]', '-map', '[a]', '-f', 'null', '-'])).stderr;
   const tail = log.slice(log.lastIndexOf('Summary:')), num = (re, t, d) => Number(re.exec(t)?.[1] ?? d), sum = (re) => [...log.matchAll(re)].map((m) => Number(m[1]));
   return { ...p, captions, loudness: num(/I:\s+(-?[\d.]+) LUFS/, tail, -99), peak: num(/Peak:\s+(-?[\d.]+) dBFS/, tail, -99), longestSilence: Math.max(0, ...sum(/silence_duration: ([\d.]+)/g)), black: sum(/black_duration:([\d.]+)/g).reduce((a, b) => a + b, 0) };
 }
@@ -118,7 +122,7 @@ export async function finish({ file, out, layout, voice, voiceEngine, story, num
       const input = ['-i', src, '-i', wav, '-f', 'lavfi', '-i', SOUNDS.stamp, '-f', 'lavfi', '-t', String(total), '-i', NOISE];
       const audio = await level(input, `[1:a]aresample=48000,atempo=${tempo.toFixed(4)},apad=whole_dur=${total.toFixed(2)},pan=stereo|c0=c0|c1=c0[n];[2:a]volume=0.5,pan=stereo|c0=c0|c1=c0[s];[3:a]lowpass=f=240,volume=0.05,pan=stereo|c0=c0|c1=c0[r];[n][s][r]amix=inputs=3:duration=first:normalize=0`);
       const video = `[0:v]crop=1080:1230:0:0,tpad=stop_mode=clone:stop_duration=${(total - p.seconds + 0.1).toFixed(2)},pad=1080:1920:0:0:color=0xF1E7D0,drawbox=x=0:y=1230:w=1080:h=10:color=0x161C24:t=fill,ass=c.ass:fontsdir=.,format=yuv420p[v]`;
-      await ff([...input, '-filter_complex', `${video};${audio}`, '-map', '[v]', '-map', '[a]', '-t', total.toFixed(2), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part], { cwd: w.dir });
+      await ff([...input, '-filter_complex', `${video};${audio}`, '-map', '[v]', '-map', '[a]', '-t', total.toFixed(2), ...encoder(), '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part], { cwd: w.dir });
     } else throw new Error(`no layout called ${layout}`);
     renameSync(part, resolve(out)); // the real name only appears when the file is whole
   } finally { w.done(); rmSync(part, { force: true }); }
@@ -151,6 +155,6 @@ export function pickLong(shorts) {
 export async function stitch(files, out) {
   const part = `${resolve(out)}.part.mp4`;
   const each = files.map((_, i) => `[${i}:v]scale=1080:1920,setsar=1,fps=30,format=yuv420p[v${i}];[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]`).join(';');
-  await ff([...files.flatMap((f) => ['-i', resolve(f)]), '-filter_complex', `${each};${files.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${files.length}:v=1:a=1[v][a]`, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part]);
+  await ff([...files.flatMap((f) => ['-i', resolve(f)]), '-filter_complex', `${each};${files.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${files.length}:v=1:a=1[v][a]`, '-map', '[v]', '-map', '[a]', ...encoder(), '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part]);
   renameSync(part, resolve(out));
 }

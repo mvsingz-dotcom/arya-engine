@@ -29,14 +29,15 @@ export function order(videos, recent = []) {
 }
 
 const fits = (platform, v) => !(LIMITS[platform].maxSec && v.seconds > LIMITS[platform].maxSec);
-/** When fewer slots are allowed than the form has: spread them over the day, not just the morning. */
-export const spreadSlots = (slots, n) => (n >= slots.length ? slots : Array.from({ length: n }, (_, i) => slots[Math.round(((i + 0.5) * slots.length) / n - 0.5)]));
+/** Fewer videos than slots: spread them over the day, and let each baby (`turn`) start at another slot, so a big family
+ *  never wants to post everything at the same minute. */
+export const spreadSlots = (slots, n, turn = 0) => (n >= slots.length ? slots : Array.from({ length: n }, (_, i) => slots[(Math.floor((i * slots.length) / n) + turn) % slots.length]).sort());
 const list = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 
 export async function plan(db, baby, everyone, now, days = 8) {
   const { config: c, slug } = baby, tz = c.timezone, today = dayIn(now, tz), out = { shorts: 0, longs: 0, rest: 0, empty: 0 };
   const onYt = everyone.filter((b) => b.config.platforms.includes('youtube') && !b.paused).length;
-  const n = allowance(baby, everyone), slots = spreadSlots(list(baby.slots_now) ?? c.slots, n);
+  const n = allowance(baby, everyone), slots = spreadSlots(list(baby.slots_now) ?? c.slots, n, Math.max(0, everyone.findIndex((b) => b.slug === slug)));
   const have = (await db.q(`select p.video, min(p.due_at) as due, v.kind, v.topic from posts p join videos v on v.id = p.video
       where p.baby = $1 and p.status <> 'cancelled' and p.due_at > $2 group by 1, 3, 4 order by 2`, [slug, new Date(now - 2 * 864e5)])).map((h) => ({ ...h, due: +new Date(h.due), day: dayIn(new Date(h.due), tz) }));
   const free = await db.q(`select id, title, topic, quality, seconds, kind from videos v where baby = $1 and status = 'ready'

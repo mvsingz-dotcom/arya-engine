@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { qualityProblems, runGates } from '../src/gates.mjs';
 import { textPrint, textSame, tooClose } from '../src/prints.mjs';
-import { allowance, plan } from '../src/planner.mjs';
+import { allowance, plan, spreadSlots } from '../src/planner.mjs';
 import { babies, checkForm, saveBaby } from '../src/registry.mjs';
 import { split } from '../src/split.mjs';
 import { at, resting } from '../src/time.mjs';
@@ -99,6 +99,14 @@ test("YouTube's shared bucket is divided fairly and never passed", () => {
   const list = (n) => Array.from({ length: n }, (_, i) => ({ paused: false, config: form(`b${i}`, { targets: { shortsPerDay: 10, longPerDay: 1 } }) }));
   for (const n of [1, 2, 5, 10, 25, 50, 98]) { const l = list(n), a = allowance(l[0], l); assert.ok(a >= 1, `${n} babies`); assert.ok(n * a <= 98); }
   assert.equal(allowance(list(2)[0], list(2)), 10); assert.equal(allowance(list(10)[0], list(10)), 8); assert.equal(allowance(list(50)[0], list(50)), 1);
+});
+
+test('few videos a day: spread over the day, and fifty babies do not all pick the same slot', () => {
+  const s = ['07:00', '08:30', '10:00', '11:30', '13:00', '14:30', '16:00', '17:30', '19:00', '20:30'];
+  assert.deepEqual(spreadSlots(s, 10, 3), s);
+  const busy = {}; for (let b = 0; b < 50; b++) for (const t of spreadSlots(s, 1, b)) busy[t] = (busy[t] ?? 0) + 1;
+  assert.deepEqual(Object.values(busy), Array(10).fill(5));
+  for (let n = 1; n < 10; n++) for (let b = 0; b < 12; b++) assert.equal(new Set(spreadSlots(s, n, b)).size, n);
 });
 
 test('the split: equal, close stories stay together, no video twice, repeatable', async () => {

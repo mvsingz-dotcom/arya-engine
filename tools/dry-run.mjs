@@ -29,7 +29,8 @@ for (const slug of new Set(all.map((v) => v.baby))) {
     if (existsSync(done)) { cards.push(JSON.parse(readFileSync(done, 'utf8'))); finished++; continue; }
     const file = join(arg('--from'), v.path);
     if (!known[v.code]) { const c = await check(file, { captions: true }); known[v.code] = { checks: c, frames: await framePrints(file, c.seconds) }; writeFileSync(memo, JSON.stringify(known)); }
-    const { checks, frames } = known[v.code], m = writeMeta(form[slug], v);
+    // Finishing always sets the sound level, so the original's own level says nothing. Everything else is as measured.
+    const { frames } = known[v.code], checks = { ...known[v.code].checks, loudness: -14, peak: -1.5 }, m = writeMeta(form[slug], v);
     cards.push({ code: v.code, baby: slug, kind: 'short', title: m.title, script: v.story, topic: v.topic, quality: v.quality, seconds: checks.seconds, bytes: checks.bytes, sha256: null, prints: { text: textPrint(v.story), frames }, meta: { name: v.name, number: v.number, description: m.description, caption: m.caption, tags: m.tags, checks } });
   }
 }
@@ -50,7 +51,7 @@ const blocked = await db.q(`select code, baby, blocked_why from videos where sta
 const cheats = blocked.filter((x) => x.code.startsWith('cheat'));
 const rows = await db.q(`select p.baby, p.platform, p.due_at, p.status, v.title, v.code from posts p join videos v on v.id = p.video where p.status in ('dry','planned') order by p.due_at`);
 const names = Object.fromEntries(Object.values(form).map((f) => [f.slug, f.name]));
-const lines = ['# Dry run week', '', `Started ${from.toISOString()}. Nothing was posted. ${finished} finished videos, ${cards.length - finished} measured on their originals.`, '', `Rehearsed posts: ${r.posts.dry}. Red hours: ${r.red}. Laws broken: ${r.broken.length ? r.broken.join('; ') : 'none'}.`, '',
+const lines = ['# Dry run week', '', `Started ${from.toISOString()}. Nothing was posted. ${finished} finished videos, ${cards.length - finished} measured on their originals (sound level counted as the one finishing gives them).`, '', `Rehearsed posts: ${r.posts.dry}. Red hours: ${r.red}. Laws broken: ${r.broken.length ? r.broken.join('; ') : 'none'}.`, '',
   '## Stopped by the gates', '', ...blocked.map((x) => `* ${x.code} (${names[x.baby]}): ${x.blocked_why}`), ''];
 for (const slug of pair) {
   lines.push(`## ${names[slug]}`, '', '| Day (Chicago) | Time | Video | Goes to |', '|---|---|---|---|');

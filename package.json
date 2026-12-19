@@ -1,0 +1,16 @@
+{
+  "name": "arya-engine",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Runs any number of video channel sets from one config form each. Code only: no content, no accounts, no secrets.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "dry-run": "node tools/dry-run.mjs",
+    "stress": "node tools/stress.mjs",
+    "scan": "node tools/leak-scan.mjs"
+  },
+  "dependencies": { "postgres": "3.4.9" },
+  "devDependencies": { "@electric-sql/pglite": "0.5.17" }
+}

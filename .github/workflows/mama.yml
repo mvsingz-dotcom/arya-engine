@@ -1,0 +1,23 @@
+# Mama's hour on GitHub. Only the clock (or the owner) can start it: no schedule, no pull request.
+# Rehearsal only. For real daily posting she belongs on her own computer, see docs/WHERE_IT_RUNS.md.
+name: mama
+on: { workflow_dispatch: {} }
+permissions:
+  contents: read
+concurrency: { group: mama, cancel-in-progress: false }
+jobs:
+  hour:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: mama
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts --omit=dev
+      - run: node tools/mama.mjs
+        env:
+          MAMA_DATABASE_URL: ${{ secrets.MAMA_DATABASE_URL }}
+          BANK_REPO: ${{ secrets.BANK_REPO }}
+          BANK_TOKEN: ${{ secrets.BANK_TOKEN }}

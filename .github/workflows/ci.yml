@@ -1,0 +1,25 @@
+# Tests on Linux, Mac and Windows. No secrets in here, so a pull request has nothing to steal.
+name: tests
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: "tests-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  test:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, macos-15, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: node tools/leak-scan.mjs
+      # The laptop-off rehearsal: a full week for made up babies, the watchdog and an empty bank, on GitHub's computer.
+      - run: node tools/stress.mjs --quick

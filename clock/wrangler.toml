@@ -1,0 +1,16 @@
+# The clock and watchdog. No address: no workers.dev, no preview, no route. Secrets are set with `wrangler secret put`.
+name = "arya-clock"
+main = "index.mjs"
+compatibility_date = "2026-11-12"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+# Free plan: 5 cron triggers for the whole account. This is one.
+[triggers]
+crons = ["*/5 * * * *"]
+
+# One number lives here: when the next post is due. Make it once: wrangler kv namespace create arya-clock-state
+# [[kv_namespaces]]
+# binding = "STATE"
+# id = "put the id here"
